@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>森旅科技 - 全屏自适应监控大屏</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --cyan: #00f2ff;
+            --blue-glow: rgba(0, 242, 255, 0.3);
+            --border-color: #0b4c9a;
+            --bg-dark: #01040a;
+            --panel-bg: rgba(6, 20, 50, 0.6);
+            --font-xs: clamp(10px, 0.7vw, 14px);
+            --font-sm: clamp(12px, 0.85vw, 16px);
+            --font-md: clamp(14px, 1vw, 20px);
+            --font-lg: clamp(18px, 1.8vw, 36px);
+            --font-xl: clamp(24px, 2.2vw, 48px);
+            --gap: clamp(6px, 1vmin, 12px);
+            --padding: clamp(8px, 1vmin, 16px);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body, html {
+            width: 100%; 
+            height: 100%;
+            background-color: var(--bg-dark);
+            color: #fff;
+            font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* 太空背景 */
+        .space-bg {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(ellipse at 50% 30%, #061a3d 0%, #01040a 70%);
+            z-index: -1;
+        }
+
+        /* 响应式网格布局 */
+        .dashboard-container {
+            display: grid;
+            width: 100vw;
+            height: 100vh;
+            grid-template-columns: minmax(180px, 1fr) minmax(400px, 2.8fr) minmax(200px, 1.2fr);
+            grid-template-rows: clamp(50px, 8vh, 80px) 1fr minmax(150px, 0.55fr);
+            gap: var(--gap);
+            padding: var(--padding);
+        }
+
+        /* 头部 */
+        header {
+            grid-column: 1 / -1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 clamp(15px, 3vw, 40px);
+            border-bottom: 2px solid var(--cyan);
+            background: linear-gradient(180deg, rgba(0, 242, 255, 0.15), transparent);
+            min-height: 50px;
+        }
+        
+        .header-left, .header-right {
+            color: var(--cyan);
+            font-size: var(--font-xs);
+            white-space: nowrap;
+        }
+        
+        .header-title {
+            font-size: var(--font-xl);
+            font-weight: 900;
+            letter-spacing: clamp(2px, 0.5vw, 8px);
+            background: linear-gradient(180deg, #fff, var(--cyan));
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 15px var(--cyan));
+            text-align: center;
+        }
+
+        /* 面板基础样式 */
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            position: relative;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            box-shadow: inset 0 0 20px rgba(0, 242, 255, 0.1);
+            overflow: hidden;
+            min-height: 0;
+        }
+        
+        /* 四角护角 */
+        .panel::before, .panel::after {
+            content: "";
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            pointer-events: none;
+        }
+        .panel::before {
+            border-top: 2px solid var(--cyan);
+            border-left: 2px solid var(--cyan);
+            top: -1px;
+            left: -1px;
+        }
+        .panel::after {
+            border-bottom: 2px solid var(--cyan);
+            border-right: 2px solid var(--cyan);
+            bottom: -1px;
+            right: -1px;
+        }
+
+        .panel-title {
+            flex-shrink: 0;
+            height: clamp(28px, 5vh, 40px);
+            line-height: clamp(28px, 5vh, 40px);
+            padding: 0 var(--padding);
+            background: rgba(0, 242, 255, 0.1);
+            font-size: var(--font-sm);
+            font-weight: bold;
+            color: var(--cyan);
+            border-bottom: 1px solid var(--border-color);
+        }
+        
+        .panel-content {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            padding: var(--padding);
+        }
+
+        /* 左侧 KPI 卡片组 */
+        .kpi-container {
+            grid-row: 2;
+            display: flex;
+            flex-direction: column;
+            gap: var(--gap);
+            min-height: 0;
+        }
+        
+        .kpi-card {
+            flex: 1;
+            min-height: 0;
+            background: rgba(6, 40, 100, 0.5);
+            border: 1px solid var(--border-color);
+            padding: clamp(8px, 1.2vh, 20px) clamp(10px, 1.5vw, 25px);
+            display: flex;
+            align-items: center;
+            gap: clamp(8px, 1vw, 15px);
+            animation: glow 3s infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { box-shadow: 0 0 5px transparent; }
+            to { box-shadow: 0 0 15px rgba(0, 242, 255, 0.2); }
+        }
+        
+        .kpi-num {
+            font-size: var(--font-lg);
+            font-family: 'Arial', sans-serif;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 10px var(--cyan);
+            word-break: break-all;
+        }
+        
+        .kpi-label {
+            font-size: var(--font-xs);
+            color: #a5c7f9;
+            margin-top: 4px;
+        }
+
+        /* 地图区域 */
+        .map-area {
+            grid-column: 2;
+            grid-row: 2;
+            position: relative;
+            min-height: 0;
+        }
+        
+        #chart-map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 右侧面板容器 */
+        .right-panels {
+            grid-column: 3;
+            grid-row: 2;
+            display: flex;
+            flex-direction: column;
+            gap: var(--gap);
+            min-height: 0;
+        }
+
+        /* 底部面板容器 */
+        .bottom-panels {
+            grid-column: 1 / -1;
+            grid-row: 3;
+            display: grid;
+            grid-template-columns: minmax(180px, 1fr) minmax(400px, 2.8fr) minmax(200px, 1.2fr);
+            gap: var(--gap);
+            min-height: 0;
+        }
+
+        /* 表格样式 */
+        .table-wrapper {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: var(--font-xs);
+            color: #fff;
+        }
+        
+        th {
+            position: sticky;
+            top: 0;
+            color: var(--cyan);
+            padding: clamp(6px, 1vh, 12px) clamp(4px, 0.5vw, 8px);
+            text-align: left;
+            background: rgba(0, 0, 0, 0.4);
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+        
+        td {
+            padding: clamp(5px, 0.8vh, 10px) clamp(4px, 0.5vw, 8px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        
+        .badge {
+            color: #00ff85;
+            border: 1px solid #00ff85;
+            padding: 1px 4px;
+            border-radius: 2px;
+            font-size: var(--font-xs);
+            white-space: nowrap;
+        }
+
+        .chart-box {
+            flex: 1;
+            width: 100%;
+            min-height: 0;
+        }
+
+        /* 平板适配 */
+        @media (max-width: 1200px) {
+            .dashboard-container {
+                grid-template-columns: 1fr 2fr 1fr;
+            }
+            .bottom-panels {
+                grid-template-columns: 1fr 2fr 1fr;
+            }
+        }
+
+        /* 小平板/大手机横屏 */
+        @media (max-width: 900px) {
+            :root {
+                --font-xs: 11px;
+                --font-sm: 13px;
+                --font-md: 15px;
+                --font-lg: 20px;
+                --font-xl: 22px;
+                --gap: 8px;
+                --padding: 8px;
+            }
+            
+            body, html {
+                overflow-y: auto;
+                overflow-x: hidden;
+            }
+            
+            .dashboard-container {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto;
+                height: auto;
+                min-height: 100vh;
+                padding: 8px;
+            }
+            
+            header {
+                flex-wrap: wrap;
+                gap: 8px;
+                padding: 10px 15px;
+                min-height: auto;
+            }
+            
+            .header-left {
+                order: 2;
+                font-size: 10px;
+            }
+            
+            .header-title {
+                order: 1;
+                width: 100%;
+                font-size: 18px;
+                letter-spacing: 2px;
+            }
+            
+            .header-right {
+                order: 3;
+                font-size: 11px;
+            }
+            
+            .kpi-container {
+                grid-row: auto;
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            .kpi-card {
+                min-height: 70px;
+                padding: 12px;
+            }
+            
+            .kpi-num {
+                font-size: 18px;
+            }
+            
+            .kpi-label {
+                font-size: 11px;
+            }
+            
+            .map-area {
+                grid-column: 1;
+                grid-row: auto;
+                min-height: 280px;
+                height: 35vh;
+            }
+            
+            .right-panels {
+                grid-column: 1;
+                grid-row: auto;
+                flex-direction: column;
+                gap: 8px;
+            }
+            
+            .right-panels .panel {
+                min-height: 180px;
+            }
+            
+            .bottom-panels {
+                grid-column: 1;
+                grid-template-columns: 1fr;
+                gap: 8px;
+            }
+            
+            .bottom-panels .panel {
+                min-height: 160px;
+            }
+            
+            .panel-title {
+                height: 32px;
+                line-height: 32px;
+                font-size: 13px;
+            }
+            
+            table {
+                font-size: 11px;
+            }
+            
+            th, td {
+                padding: 8px 6px;
+            }
+        }
+
+        /* 手机竖屏 */
+        @media (max-width: 480px) {
+            :root {
+                --font-xs: 10px;
+                --font-sm: 12px;
+                --font-lg: 16px;
+                --font-xl: 18px;
+                --gap: 6px;
+                --padding: 6px;
+            }
+            
+            .dashboard-container {
+                padding: 6px;
+            }
+            
+            header {
+                padding: 8px 10px;
+            }
+            
+            .header-title {
+                font-size: 16px;
+                letter-spacing: 1px;
+            }
+            
+            .header-left, .header-right {
+                font-size: 9px;
+            }
+            
+            .kpi-container {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 6px;
+            }
+            
+            .kpi-card {
+                min-height: 60px;
+                padding: 10px 8px;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 4px;
+            }
+            
+            .kpi-num {
+                font-size: 15px;
+            }
+            
+            .kpi-label {
+                font-size: 10px;
+                margin-top: 2px;
+            }
+            
+            .map-area {
+                min-height: 220px;
+                height: 30vh;
+            }
+            
+            .right-panels .panel,
+            .bottom-panels .panel {
+                min-height: 150px;
+            }
+            
+            .panel-title {
+                height: 28px;
+                line-height: 28px;
+                font-size: 12px;
+            }
+            
+            table {
+                font-size: 10px;
+            }
+            
+            th, td {
+                padding: 6px 4px;
+            }
+            
+            .badge {
+                font-size: 9px;
+                padding: 1px 3px;
+            }
+            
+            /* 表格横向滚动 */
+            .table-wrapper {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+            
+            .table-wrapper table {
+                min-width: 280px;
+            }
+        }
+
+        /* 超小屏幕 */
+        @media (max-width: 360px) {
+            .header-title {
+                font-size: 14px;
+            }
+            
+            .kpi-container {
+                grid-template-columns: 1fr;
+            }
+            
+            .kpi-card {
+                flex-direction: row;
+                min-height: 50px;
+            }
+            
+            .kpi-num {
+                font-size: 16px;
+            }
+        }
+
+        /* 横屏模式优化 */
+        @media (max-height: 500px) and (orientation: landscape) {
+            .dashboard-container {
+                grid-template-columns: 1fr 1.5fr 1fr;
+                grid-template-rows: 50px 1fr;
+                height: 100vh;
+                overflow: hidden;
+            }
+            
+            body, html {
+                overflow: hidden;
+            }
+            
+            header {
+                min-height: 50px;
+            }
+            
+            .kpi-container {
+                grid-row: 2;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+            
+            .kpi-card {
+                min-height: 0;
+                padding: 6px 10px;
+            }
+            
+            .kpi-num {
+                font-size: 14px;
+            }
+            
+            .kpi-label {
+                font-size: 9px;
+            }
+            
+            .map-area {
+                grid-column: 2;
+                grid-row: 2;
+                min-height: 0;
+            }
+            
+            .right-panels {
+                grid-column: 3;
+                grid-row: 2;
+            }
+            
+            .bottom-panels {
+                display: none;
+            }
+        }
+
+        /* 触摸优化 */
+        @media (hover: none) and (pointer: coarse) {
+            .kpi-card,
+            .panel,
+            .badge {
+                -webkit-tap-highlight-color: transparent;
+            }
+            
+            .table-wrapper {
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+            }
+            
+            .table-wrapper::-webkit-scrollbar {
+                display: none;
+            }
+            
+            /* 增大触摸目标 */
+            td, th {
+                min-height: 44px;
+            }
+        }
+
+        /* 暗色模式适配（iOS/Android系统暗色模式） */
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg-dark: #000;
+            }
+        }
+
+        /* 减少动画（用户偏好） */
+        @media (prefers-reduced-motion: reduce) {
+            .kpi-card {
+                animation: none;
+            }
+            
+            * {
+                transition: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="space-bg"></div>
+
+<div class="dashboard-container">
+    <!-- Header -->
+    <header>
+        <div class="header-left">LATENCY: 12ms | SAT_STREAM: LIVE</div>
+        <div class="header-title">森旅科技 · 产品销售分析看板</div>
+        <div id="live-clock" class="header-right"></div>
+    </header>
+
+    <!-- 左侧指标栏 -->
+    <div class="kpi-container">
+        <div class="kpi-card"><div><div class="kpi-num" id="v1">0</div><div class="kpi-label">年度销售额 (元)</div></div></div>
+        <div class="kpi-card"><div><div class="kpi-num" id="v2">0</div><div class="kpi-label">当日销售额 (元)</div></div></div>
+        <div class="kpi-card"><div><div class="kpi-num" id="v3">0</div><div class="kpi-label">产品总数量 (个)</div></div></div>
+        <div class="kpi-card"><div><div class="kpi-num" id="v4">0</div><div class="kpi-label">产品库存总额 (个)</div></div></div>
+        <div class="kpi-card"><div><div class="kpi-num" id="v5">0</div><div class="kpi-label">成交总订单量 (单)</div></div></div>
+        <div class="kpi-card"><div><div class="kpi-num" id="v6">0</div><div class="kpi-label">成交总客户数 (人)</div></div></div>
+    </div>
+
+    <!-- 中间卫星地图 -->
+    <div class="map-area">
+        <div id="chart-map"></div>
+    </div>
+
+    <!-- 右侧面板 -->
+    <div class="right-panels">
+        <div class="panel" style="flex: 1.2;">
+            <div class="panel-title">滋补产品系列分布</div>
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>序号</th><th>名称</th><th>数量</th></tr></thead>
+                    <tbody>
+                        <tr><td>01</td><td>功能性食品</td><td>12</td></tr>
+                        <tr><td>02</td><td>传统滋补原料</td><td>105</td></tr>
+                        <tr><td>03</td><td>茶叶及制品</td><td>23</td></tr>
+                        <tr><td>04</td><td>滋补生鲜</td><td>28</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="panel" style="flex: 1;">
+            <div class="panel-title">产品采购分布</div>
+            <div id="chart-pie-1" class="chart-box"></div>
+        </div>
+    </div>
+
+    <!-- 底部三面板 -->
+    <div class="bottom-panels">
+        <div class="panel">
+            <div class="panel-title">产品销售排名</div>
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>排名</th><th>商品名称</th><th>访客数</th></tr></thead>
+                    <tbody>
+                        <tr><td>12</td><td>白芸豆膳食纤维饮料...</td><td>95,458</td></tr>
+                        <tr><td>13</td><td>益生元水果谷物棒</td><td>111,667</td></tr>
+                        <tr><td>14</td><td>青桔柠檬百香果茶</td><td>76,017</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">订单实时溯源动态</div>
+            <div class="table-wrapper">
+                <table>
+                    <thead><tr><th>订单编号</th><th>出库状态</th><th>物流状态</th></tr></thead>
+                    <tbody>
+                        <tr><td>JY202311020004</td><td><span class="badge">已出库</span></td><td>上海分拨中心 -> 已发货</td></tr>
+                        <tr><td>JY202311020003</td><td><span class="badge">已出库</span></td><td>成都分拣站 -> <span style="color:#f7b500">待签收</span></td></tr>
+                        <tr><td>JY202311020002</td><td><span class="badge">已出库</span></td><td>北京总部 -> 派送中</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">新媒体实时流量</div>
+            <div id="chart-rose" class="chart-box"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 工具函数：防抖
+    const debounce = (fn, delay) => {
+        let timer;
+        return (...args) => {
+            clearTimeout(timer);
+            timer = setTimeout(() => fn(...args), delay);
+        };
+    };
+
+    // 1. 实时时钟
+    const clockEl = document.getElementById('live-clock');
+    const updateClock = () => {
+        clockEl.textContent = new Date().toLocaleString('zh-CN', {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+    };
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    // 2. 图表实例管理
+    const charts = new Map();
+
+    const initChart = (id, options) => {
+        const el = document.getElementById(id);
+        if (!el) return null;
+        const chart = echarts.init(el);
+        chart.setOption(options);
+        charts.set(id, chart);
+        return chart;
+    };
+
+    // 3. 地图初始化
+    const initMap = async () => {
+        try {
+            const res = await fetch('https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json');
+            const geo = await res.json();
+            echarts.registerMap('china', geo);
+            
+            const isMobile = window.innerWidth <= 480;
+            const isTablet = window.innerWidth <= 900;
+            
+            initChart('chart-map', {
+                geo: {
+                    map: 'china',
+                    roam: isMobile ? 'scale' : false,
+                    zoom: isMobile ? 1.0 : 1.15,
+                    label: {
+                        show: !isMobile,
+                        color: 'rgba(255,255,255,0.7)',
+                        fontSize: isMobile ? 8 : Math.max(9, window.innerWidth * 0.008),
+                        formatter: p => p.name.replace(/省|市|自治区|特别行政区|回族|维吾尔|壮族/g, '').substring(0, 2)
+                    },
+                    itemStyle: {
+                        areaColor: {
+                            type: 'radial', x: 0.5, y: 0.5, r: 0.8,
+                            colorStops: [
+                                { offset: 0, color: '#061a3d' },
+                                { offset: 1, color: '#01040a' }
+                            ]
+                        },
+                        borderColor: '#00f2ff',
+                        borderWidth: isMobile ? 0.8 : 1.5,
+                        shadowBlur: isMobile ? 10 : 20,
+                        shadowColor: 'rgba(0, 242, 255, 0.4)'
+                    }
+                },
+                series: [{
+                    type: 'lines',
+                    effect: {
+                        show: true, period: 4, trailLength: 0.4,
+                        color: '#fff', symbolSize: isMobile ? 2 : 3
+                    },
+                    lineStyle: {
+                        color: '#00f2ff', width: isMobile ? 0.8 : 1.2,
+                        curveness: 0.3, opacity: 0.2
+                    },
+                    data: [
+                        { coords: [[121, 31], [116, 39]] },
+                        { coords: [[113, 23], [116, 39]] },
+                        { coords: [[104, 30], [116, 39]] },
+                        { coords: [[120, 30], [116, 39]] }
+                    ]
+                }, {
+                    type: 'effectScatter',
+                    coordinateSystem: 'geo',
+                    data: [{ name: '总部', value: [116, 39, 100] }],
+                    symbolSize: isMobile ? 10 : 15,
+                    itemStyle: { color: '#fff' }
+                }]
+            });
+        } catch (e) {
+            console.error('地图加载失败:', e);
+        }
+    };
+
+    // 4. 其他图表初始化
+    const initOtherCharts = () => {
+        const isMobile = window.innerWidth <= 480;
+        const fontSize = isMobile ? 10 : Math.max(10, window.innerWidth * 0.008);
+        
+        // 玫瑰图
+        initChart('chart-rose', {
+            series: [{
+                type: 'pie',
+                radius: isMobile ? ['25%', '65%'] : ['30%', '75%'],
+                center: ['50%', '55%'],
+                roseType: 'area',
+                data: [
+                    { value: 40, name: '视频号', itemStyle: { color: '#0b4c9a' } },
+                    { value: 35, name: '小红书', itemStyle: { color: '#00f2ff' } },
+                    { value: 30, name: '抖音', itemStyle: { color: '#7000ff' } },
+                    { value: 25, name: '订阅号', itemStyle: { color: '#f7b500' } }
+                ],
+                label: {
+                    color: '#a5c7f9',
+                    fontSize: fontSize,
+                    position: isMobile ? 'inside' : 'outside'
+                }
+            }]
+        });
+
+        // 饼图
+        initChart('chart-pie-1', {
+            series: [{
+                type: 'pie',
+                radius: isMobile ? ['40%', '65%'] : ['45%', '75%'],
+                center: ['50%', '55%'],
+                data: [
+                    { value: 58, name: '原料', itemStyle: { color: '#00f2ff' } },
+                    { value: 37, name: '包装', itemStyle: { color: '#0b4c9a' } },
+                    { value: 5, name: '运输', itemStyle: { color: '#7000ff' } }
+                ],
+                label: {
+                    show: true,
+                    color: '#a5c7f9',
+                    fontSize: fontSize,
+                    formatter: isMobile ? '{b}' : '{b}: {d}%',
+                    position: isMobile ? 'inside' : 'outside'
+                }
+            }]
+        });
+    };
+
+    // 5. 数值动画
+    const animateValue = (id, end, duration = 1500) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        
+        const start = 0;
+        const startTime = performance.now();
+        
+        const update = (currentTime) => {
+            const elapsed = currentTime - startTime;
+            const progress = Math.min(elapsed / duration, 1);
+            // 缓动函数
+            const easeOut = 1 - Math.pow(1 - progress, 3);
+            const current = Math.floor(start + (end - start) * easeOut);
+            el.textContent = current.toLocaleString();
+            
+            if (progress < 1) {
+                requestAnimationFrame(update);
+            }
+        };
+        
+        requestAnimationFrame(update);
+    };
+
+    // 6. 响应式处理
+    const handleResize = debounce(() => {
+        charts.forEach(chart => chart.resize());
+    }, 150);
+    
+    // 7. 屏幕方向变化处理
+    const handleOrientationChange = () => {
+        setTimeout(() => {
+            charts.forEach(chart => chart.resize());
+        }, 300);
+    };
+
+    // 8. 初始化
+    const init = async () => {
+        await initMap();
+        initOtherCharts();
+        
+        // 数值动画
+        animateValue('v1', 35962103);
+        animateValue('v2', 98526);
+        animateValue('v3', 215);
+        animateValue('v4', 848652000);
+        animateValue('v5', 1425450);
+        animateValue('v6', 848652000);
+        
+        // 监听窗口变化
+        window.addEventListener('resize', handleResize);
+        
+        // 监听屏幕方向变化
+        window.addEventListener('orientationchange', handleOrientationChange);
+        
+        // 监听可视区域变化（处理移动端地址栏隐藏）
+        if ('visualViewport' in window) {
+            window.visualViewport.addEventListener('resize', handleResize);
+        }
+    };
+
+    // 启动
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+</script>
+
+</body>
+</html>
